@@ -126,7 +126,7 @@ body{background:#f2efec}
 <div class="floral top" aria-hidden="true"><i class="leaf l1"></i><i class="leaf l2"></i><i class="leaf l3"></i><i class="leaf l4"></i><i class="flower f1"></i><i class="flower f2"></i><i class="flower f3"></i></div>
 <div class="floral bottom" aria-hidden="true"><i class="leaf l1"></i><i class="leaf l2"></i><i class="leaf l3"></i><i class="leaf l4"></i><i class="flower f1"></i><i class="flower f2"></i><i class="flower f3"></i></div>
 <h1 class="script">Save the Date</h1><div class="stage-date">5.2.2027</div>
-<div class="film-frame" id="filmFrame"><img alt="A still from the invitation's comedy montage" src="poster.jpg"><video id="film" playsinline webkit-playsinline autoplay muted poster="poster.jpg" preload="auto" src="engagement.mp4"></video><div class="film-shade"><span class="play-glyph">▶</span></div></div>
+<div class="film-frame" id="filmFrame"><img alt="A still from the invitation's comedy montage" src="poster.jpg"><video id="film" playsinline webkit-playsinline autoplay muted poster="poster.jpg" preload="auto" src="engagement.mp4"></video><canvas id="frames" width="320" height="320" hidden aria-hidden="true" style="position:absolute;inset:0;width:100%;height:100%;border-radius:50%;transform:scale(1.022)"></canvas><div class="film-shade"><span class="play-glyph">▶</span></div></div>
 
 <div class="caption ar" id="caption" aria-live="polite">عندنا خبر حلو ليكم! <small>🤭❤️</small></div>
 <button class="primary open-btn en" id="play" hidden>Play video ▶</button>
@@ -155,31 +155,91 @@ const cap=$('caption');
 const cues=[[0,"يا جماعة...","🤭"],[2.1,"عندي خبر حلو ليكو","❤️🤭"],[4.03,"هيدخلوني في حوارات وأنا أتفه منها بكتير","🥲"],[7.6,"آه والله","🙂"],[9.63,"يا ناااس يا أهل البلد!","😂"],[12.25,"يا أهل البلددد!","📣"],[15.33,"إحنا شكلنا غرقنا يا عمو سامي","🌚"],[17.82,"قررت...","🤭"],[18.95,"أفيد البشرية وأحافظ على السلالة","😂❤️"],[21.43,"وبدل ما أصرف فلوسي على القهوة","🤭"],[22.55,"أصرفها في البقالة","💍🥹"],[23.7,"يا عم دول دبلتين وعلبة جاتوه","🫠"],[26.6,"وعشان فرحتنا مش هتكمل غير بيكم...","❤️"],[30.75,"الحضور إجباري!","❤️😌"],[34.82,"استعنا ع الشقا بالله","🤵👰"],[39.63,"والآن...","👀"],[41.25,"مع المفاجأة الكبرى!","🤭❤️"]];
 let last=-1, response=null;
 function caption(text,emoji){cap.replaceChildren(document.createTextNode(text));const el=document.createElement('small');el.textContent=emoji;cap.append(el)}
-function sync(){let i=0;for(let k=0;k<cues.length;k++)if(film.currentTime>=cues[k][0])i=k;if(i!==last){last=i;caption(cues[i][1],cues[i][2])}}
+function sync(){let i=0;for(let k=0;k<cues.length;k++)if((fallback?pos:film.currentTime)>=cues[k][0])i=k;if(i!==last){last=i;caption(cues[i][1],cues[i][2])}}
 function updateSound(){ $('sound').textContent=film.muted?'🔇':'🔊';$('sound').ariaLabel=film.muted?'Unmute sound':'Mute sound';$('soundNotice').hidden=!film.muted; }
 function updateMusic(){ $('revealSound').textContent=celebration.paused?'Play music':'Pause music';$('revealSound').ariaLabel=celebration.paused?'Play music':'Pause music'; }
-let waitingForTap=false, musicBlocked=false;
-async function start(automatic=false){
-const mutedStart=automatic && navigator.getAutoplayPolicy?.(film)!=='allowed';
-waitingForTap=mutedStart;musicBlocked=false;film.defaultMuted=mutedStart;celebration.pause();celebration.currentTime=0;page.classList.remove('revealed','paused');page.classList.add('playing');window.scrollTo(0,0);film.currentTime=0;film.muted=mutedStart;updateSound();last=-1;sync();$('play').hidden=true;try{await film.play()}catch(e){if(page.classList.contains('revealed'))return;waitingForTap=true;film.muted=true;updateSound();try{await film.play()}catch(e){$('play').hidden=false;$('toggle').textContent='▶'}}updateSound()}
-function reveal(){if(page.classList.contains('revealed'))return;waitingForTap=false;film.pause();page.classList.remove('playing','paused','music-intro');page.classList.add('revealed');window.scrollTo(0,0);celebration.currentTime=0;celebration.muted=false;celebration.play().then(updateMusic).catch(()=>{musicBlocked=true;updateMusic()});for(let i=0;i<18;i++){const p=document.createElement('i');p.className='petal';p.style.setProperty('--edge',(1+(i+Math.random())*96/18)+'%');p.style.animationDelay=(Math.random())+'s';p.style.background=['#c7758a','#e7b6c3','#e9d2aa'][i%3];page.append(p);setTimeout(()=>p.remove(),6500)}}
-function soundOn(){
- waitingForTap=false;
- film.muted=false;film.play().catch(()=>{$('play').hidden=false});updateSound()
+let running=false, fallback=false, musicBlocked=false, waitingForTap=false;
+let pos=0, stamp=0, lastFrame=-1, sequence=0;
+const frameCanvas=$('frames'), ctx=frameCanvas.getContext('2d'), images=new Map();
+function getImage(n){
+ if(n>8)return;
+ if(!images.has(n)){
+  const im=new Image();images.set(n,im);
+  im.onerror=()=>{if(fallback&&Math.floor(pos/5)===n){$('play').hidden=false; $('play').textContent='Play video ▶'}}
+  im.src='scene-'+n+'.webp'
+ }
+ return images.get(n)
 }
-$('intro').addEventListener('click',e=>{
- if(waitingForTap&&!e.target.closest('button,#filmFrame'))soundOn()
-});
+function buttons(){
+ page.classList.toggle('paused',!running);
+ $('toggle').textContent=running?'Ⅱ':'▶';$('toggle').ariaLabel=running?'Pause':'Play';
+ updateSound();
+}
+function useFrames(){
+ if(!running||fallback||page.classList.contains('revealed'))return;
+ fallback=true;pos=film.currentTime||0;stamp=performance.now();lastFrame=-1;
+ film.pause();film.muted=true;waitingForTap=true;film.style.visibility='hidden';buttons()
+}
+function tickPlayer(){
+ if(document.hidden||!running||!fallback){stamp=performance.now();return}
+ const now=performance.now(),dt=Math.min(.25,(now-stamp)/1000);stamp=now;
+ if(pos>=43.3){reveal();return}
+ const frame=Math.floor(pos*10),n=Math.floor(frame/50),im=getImage(n);
+ if(!im.complete||!im.naturalWidth)return;
+ if(frame!==lastFrame){
+ ctx.drawImage(im,(frame%10)*320,(Math.floor(frame/10)%5)*320,320,320,0,0,320,320)
+ frameCanvas.hidden=false;lastFrame=frame;sync();getImage(n+1);if(n>0)images.delete(n-1)
+ }
+ pos+=dt
+}
+setInterval(tickPlayer,40);
+function playNative(sound){
+ const attempt=++sequence;
+ running=true;waitingForTap=!sound;film.muted=!sound;
+ $('play').hidden=true;buttons();
+ if(fallback&&film.readyState>=1)film.currentTime=Math.min(pos,43.2)
+ const before=film.currentTime;
+ film.play().then(()=>{
+  if(attempt!==sequence||!running)return;
+  if(fallback&&film.readyState>=1&&Math.abs(film.currentTime-pos)>.3)film.currentTime=Math.min(pos,43.2);
+  fallback=false;frameCanvas.hidden=true;film.style.visibility='';images.clear();buttons();sync()
+ }).catch(()=>{
+  if(attempt!==sequence||!running)return;
+  if(fallback){film.muted=true;waitingForTap=true;buttons()}else useFrames()
+ });
+ setTimeout(()=>{if(attempt===sequence&&running&&!fallback&&!document.hidden&&film.currentTime<=before+.01)useFrames()},1800)
+}
+function start(automatic=false){
+ celebration.pause();celebration.currentTime=0;musicBlocked=false;
+ page.classList.remove('revealed','paused');page.classList.add('playing');window.scrollTo(0,0);
+ fallback=false;frameCanvas.hidden=true;film.style.visibility='';pos=0;last=-1;
+ if(film.readyState>=1)film.currentTime=0;sync();
+ playNative(!automatic)
+}
+function pauseClip(){sequence++;running=false;film.pause();buttons()}
+function soundOn(){if(!fallback&&running&&!film.paused){waitingForTap=false;film.muted=false;updateSound()}else playNative(true)}
+$('intro').addEventListener('click',e=>{if(waitingForTap&&!e.target.closest('button,#filmFrame'))soundOn()});
+$('play').onclick=()=>playNative(true);
+$('filmFrame').onclick=()=>waitingForTap||!running?soundOn():pauseClip();
+$('toggle').onclick=()=>running?pauseClip():playNative(!film.muted);
+$('sound').onclick=()=>{if(film.muted)soundOn();else{film.muted=true;updateSound()}};
+$('soundNotice').onclick=soundOn;
+film.addEventListener('volumechange',updateSound);
+film.addEventListener('timeupdate',()=>{if(!fallback)sync()});
+film.addEventListener('ended',()=>{if(!fallback)reveal()});
+film.addEventListener('error',useFrames);
+film.addEventListener('pause',()=>{if(running&&!fallback&&!document.hidden&&!film.ended)setTimeout(()=>{if(film.paused&&!film.ended&&!document.hidden)useFrames()},250)});
+function resumeVisible(){stamp=performance.now();if(running&&!fallback&&!document.hidden&&film.paused&&!film.ended)playNative(!film.muted)}
+document.addEventListener('visibilitychange',resumeVisible);
+window.addEventListener('pageshow',resumeVisible);
+$('skip').onclick=reveal;$('replay').onclick=()=>start();
+function reveal(){if(page.classList.contains('revealed'))return;sequence++;running=false;fallback=false;images.clear();waitingForTap=false;film.pause();page.classList.remove('playing','paused','music-intro');page.classList.add('revealed');window.scrollTo(0,0);celebration.currentTime=0;celebration.muted=false;celebration.play().then(updateMusic).catch(()=>{musicBlocked=true;updateMusic()});for(let i=0;i<18;i++){const p=document.createElement('i');p.className='petal';p.style.setProperty('--edge',(1+(i+Math.random())*96/18)+'%');p.style.animationDelay=(Math.random())+'s';p.style.background=['#c7758a','#e7b6c3','#e9d2aa'][i%3];page.append(p);setTimeout(()=>p.remove(),6500)}}
 $('details').addEventListener('click',e=>{
  if(musicBlocked&&!e.target.closest('#revealSound,#replay')){
  musicBlocked=false;celebration.play().catch(()=>{musicBlocked=true;updateMusic()})
  }
 });
-$('play').addEventListener('click',()=>start());$('filmFrame').addEventListener('click',()=>{if(film.muted)soundOn();else if(film.paused)film.play().catch(()=>{});else film.pause()});
-$('skip').addEventListener('click',reveal);$('replay').addEventListener('click',()=>start());film.addEventListener('ended',reveal);film.addEventListener('timeupdate',sync);film.addEventListener('play',()=>{page.classList.remove('paused');$('play').hidden=true;$('toggle').textContent='Ⅱ';$('toggle').ariaLabel='Pause'});film.addEventListener('pause',()=>{page.classList.add('paused');$('toggle').textContent='▶';$('toggle').ariaLabel='Play'});
-$('toggle').onclick=()=>film.paused?film.play().catch(()=>{}):film.pause();$('sound').onclick=()=>{if(waitingForTap)return soundOn();film.muted=!film.muted;if(!film.muted)film.play().catch(()=>{});updateSound()};$('soundNotice').onclick=soundOn;film.addEventListener('volumechange',updateSound);
 $('revealSound').onclick=()=>{musicBlocked=false;if(celebration.paused){if(celebration.ended)celebration.currentTime=0;celebration.muted=false;celebration.play().then(updateMusic).catch(()=>{musicBlocked=true;updateMusic()})}else celebration.pause();updateMusic()};celebration.addEventListener('play',updateMusic);celebration.addEventListener('pause',updateMusic);celebration.addEventListener('ended',updateMusic);
-film.addEventListener('error',()=>{$('play').textContent='Retry video';$('toggle').textContent='▶';$('play').hidden=false});
 start(true);
 function tick(){let n=Math.max(0,Math.floor((new Date('2027-02-05T18:00:00+02:00')-Date.now())/1000));$('days').textContent=Math.floor(n/86400);$('hours').textContent=String(Math.floor(n%86400/3600)).padStart(2,'0');$('minutes').textContent=String(Math.floor(n%3600/60)).padStart(2,'0');$('seconds').textContent=String(n%60).padStart(2,'0')}tick();setInterval(tick,1000);
 const form=$('rsvp');function choice(){const yes=new FormData(form).get('attendance')==='yes';$('guestChoice').hidden=!yes}form.addEventListener('change',choice);form.addEventListener('input',()=>{response=null;$('success').hidden=true});choice();
