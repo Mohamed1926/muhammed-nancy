@@ -145,7 +145,7 @@ body{background:#f2efec}
 <label for="guestName">Your name</label><input id="guestName" type="text" placeholder="Enter your name" required maxlength="100">
 <div id="guestChoice"><label>Will you bring a guest?</label><div class="choices"><label><input type="radio" name="guests" value="1" checked><span>Just me</span></label><label><input type="radio" name="guests" value="2"><span>Me + 1</span></label></div></div>
 <label for="message">A message for Muhammed &amp; Nancy (optional)</label><textarea id="message" name="message" rows="4" dir="auto" placeholder="Leave us a little note…" maxlength="1000"></textarea>
-<button class="primary" type="submit">Send my RSVP</button><p class="hint">Your reply goes privately to Muhammed &amp; Nancy.</p><div role="status" id="success" class="success" hidden><div id="successText"></div><button type="button" id="send" class="secondary" style="margin-top:10px">Send via WhatsApp</button></div>
+<button class="primary" type="submit">Save RSVP & open WhatsApp</button><p class="hint">We’ll save your RSVP first. Tap Send in WhatsApp to share your reply with Muhammed.</p><div role="status" id="success" class="success" hidden><div id="successText"></div><button type="button" id="send" class="secondary" style="margin-top:10px">Send via WhatsApp</button></div>
 </form><div class="actions"><button class="secondary en" id="replay">↻ Replay video</button><button class="secondary en" id="share">Share invitation</button></div>
 <p class="footer">Made for Muhammed &amp; Nancy · 2027</p>
 </section></main>
@@ -261,13 +261,20 @@ form.addEventListener('submit',async e=>{
  const r=await fetch('https://mn-guest-replies-2027.mohamedhussein1926.chatgpt.site/rsvp',{method:'POST',credentials:'omit',body:new URLSearchParams({...guest,id:pending.id}),signal:controller.signal});
  if(!r.ok||!(await r.json()).ok)throw Error()
  $('successText').textContent=guest.attendance==='yes'?'RSVP received. We can’t wait to see you! ❤️':'Thank you for letting us know. We’ll miss you! ❤️'
- btn.textContent='Reply sent ✓';form.querySelector('.hint').hidden=true
+ btn.textContent='RSVP saved ✓';form.querySelector('.hint').hidden=true;
+ $('successText').textContent+=' Tap Send in WhatsApp to message Muhammed.';
+ $('send').textContent='Open WhatsApp again';$('send').hidden=false;
+ openChat(guest);
  }catch{
  fields.forEach(x=>x.disabled=false)
  $('successText').textContent='We couldn’t confirm your RSVP. Retry or send your reply on WhatsApp.'
  $('send').hidden=false
  }finally{clearTimeout(timer)}
 });
-$('send').onclick=()=>{if(!response)return;const r=response;const msg='Muhammed & Nancy · Engagement RSVP\nName: '+r.name+'\nAttendance: '+(r.attendance==='yes'?(r.guests==='2'?'Attending with a guest':'Attending alone'):'I can’t make it')+(r.message?'\nMessage: '+r.message:'');window.open('https://wa.me/?text='+encodeURIComponent(msg),'_blank','noopener')};
+function openChat(r){
+ const msg=['💍 Muhammed & Nancy · Engagement RSVP','Name: '+r.name,r.attendance==='yes'?'✅ Attending':'I can’t make it','Total attending: '+r.guests+(r.guests==='2'?' (me + 1)':''),r.message?'💌 '+r.message:''].filter(Boolean).join('\n');
+ location.assign('https://wa.me/201064910608?text='+encodeURIComponent(msg))
+}
+$('send').onclick=()=>{if(response)openChat(response)};
 $('share').onclick=async()=>{const hosted=/^https?:$/.test(location.protocol);const text=hosted?'Muhammed & Nancy 💍\nWe’re getting engaged! Open your invitation for 5.2.2027 ❤️':'Muhammed & Nancy are getting engaged! 💍\nFriday 5 February 2027, 6 PM\nEngineering Authority House Hotel · Pancée Hall\nhttps://maps.app.goo.gl/mHxCeygncpyQbz4DA';const data={title:'Muhammed & Nancy',text,...(hosted?{url:location.href}:{})};if(navigator.share){try{await navigator.share(data);return}catch(e){if(e.name==='AbortError')return}}window.open('https://wa.me/?text='+encodeURIComponent(text+(hosted?'\n'+location.href:'')),'_blank','noopener')};
 </script></body></html>
