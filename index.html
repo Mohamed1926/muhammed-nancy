@@ -130,7 +130,8 @@ body{background:#f2efec}
 
 <div class="caption ar" id="caption" aria-live="polite">عندنا خبر حلو ليكم! <small>🤭❤️</small></div>
 <button class="primary open-btn en" id="play" hidden>Play video ▶</button>
-<div class="controls"><button class="iconbtn" id="toggle" aria-label="Pause">Ⅱ</button><button class="iconbtn" id="sound" aria-label="Mute sound">🔊</button><button class="sound-notice en" id="soundNotice" hidden>Tap for sound 🔊</button></div>
+<div class="controls"><button class="iconbtn" id="toggle" aria-label="Pause">Ⅱ</button></div>
+<button type="button" id="soundNotice" hidden style="border:0;background:transparent;color:var(--wine);font:14px Arial;padding:7px">Tap anywhere for sound</button>
 <button class="link-button en" id="skip">View invitation</button>
 </section>
 <section id="details"><audio id="celebration" preload="auto" src="celebration.m4a"></audio><button id="revealSound" class="music-switch en" aria-label="Play music">Play music</button>
@@ -156,7 +157,7 @@ const cues=[[0,"يا جماعة...","🤭"],[2.1,"عندي خبر حلو ليك�
 let last=-1, response=null;
 function caption(text,emoji){cap.replaceChildren(document.createTextNode(text));const el=document.createElement('small');el.textContent=emoji;cap.append(el)}
 function sync(){let i=0;for(let k=0;k<cues.length;k++)if((fallback?pos:film.currentTime)>=cues[k][0])i=k;if(i!==last){last=i;caption(cues[i][1],cues[i][2])}}
-function updateSound(){ $('sound').textContent=film.muted?'🔇':'🔊';$('sound').ariaLabel=film.muted?'Unmute sound':'Mute sound';$('soundNotice').hidden=!film.muted; }
+function updateSound(){ $('soundNotice').hidden=!film.muted||!running; }
 function updateMusic(){ $('revealSound').textContent=celebration.paused?'Play music':'Pause music';$('revealSound').ariaLabel=celebration.paused?'Play music':'Pause music'; }
 let running=false, fallback=false, musicBlocked=false, waitingForTap=false;
 let pos=0, stamp=0, lastFrame=-1, sequence=0;
@@ -218,19 +219,18 @@ function start(){
  playNative(true)
 }
 function pauseClip(){sequence++;running=false;film.pause();buttons()}
-function soundOn(){if(!fallback&&running&&!film.paused){waitingForTap=false;film.muted=false;updateSound()}else playNative(true)}
-$('intro').addEventListener('click',e=>{if(waitingForTap&&!e.target.closest('button,#filmFrame'))soundOn()});
+function soundOn(){playNative(true)}
+$('intro').addEventListener('click',e=>{if(running&&waitingForTap&&!e.target.closest('button,#filmFrame'))soundOn()});
 $('play').onclick=()=>playNative(true);
 $('filmFrame').onclick=()=>waitingForTap||!running?soundOn():pauseClip();
-$('toggle').onclick=()=>running?pauseClip():playNative(!film.muted);
-$('sound').onclick=()=>{if(film.muted)soundOn();else{film.muted=true;updateSound()}};
+$('toggle').onclick=()=>running?pauseClip():playNative(true);
 $('soundNotice').onclick=soundOn;
 film.addEventListener('volumechange',updateSound);
 film.addEventListener('timeupdate',()=>{if(!fallback)sync()});
 film.addEventListener('ended',()=>{if(!fallback)reveal()});
 film.addEventListener('error',useFrames);
 film.addEventListener('pause',()=>{if(running&&!fallback&&!document.hidden&&!film.ended)setTimeout(()=>{if(film.paused&&!film.ended&&!document.hidden)useFrames()},250)});
-function resumeVisible(){stamp=performance.now();if(running&&!fallback&&!document.hidden&&film.paused&&!film.ended)playNative(!film.muted)}
+function resumeVisible(){stamp=performance.now();if(running&&!fallback&&!document.hidden&&film.paused&&!film.ended)playNative(true)}
 document.addEventListener('visibilitychange',resumeVisible);
 window.addEventListener('pageshow',resumeVisible);
 $('skip').onclick=reveal;$('replay').onclick=()=>start();
